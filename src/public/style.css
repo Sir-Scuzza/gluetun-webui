@@ -154,6 +154,16 @@ main {
 }
 .card-wide { grid-column: 1 / -1; }
 
+/* ---- AirVPN card ---- */
+.airvpn-card { display: none; }
+.airvpn-card.visible { display: block; }
+.airvpn-card .badge { margin-left: auto; }
+
+/* ---- Generic provider card (NordVPN / Mullvad / Privado) ---- */
+.provider-card { display: none; }
+.provider-card.visible { display: block; }
+.provider-card .badge { margin-left: auto; }
+
 /* ---- Cards ---- */
 .card {
   background: var(--surface);
