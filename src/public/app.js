@@ -27,6 +27,14 @@ function showToast(msg, type = 'info', duration = 3500) {
   t._timer = setTimeout(() => { t.className = 'toast hidden'; }, duration);
 }
 
+function isIPv6(ip) {
+  return ip && ip.includes(':');
+}
+
+function ipTypeLabel(ip) {
+  return isIPv6(ip) ? 'IPv6' : 'IPv4';
+}
+
 // ---- Per-instance session history ----
 
 function sessionKey(id) { return `gluetun_history_${id}`; }
@@ -87,7 +95,14 @@ function buildDashboardGroup(inst) {
           <h3>${escHtml(inst.name)}</h3>
         </div>
         <div class="card-body">
-          <div class="stat-row"><span class="stat-label">Public IP</span><span class="stat-value mono" id="i${id}-ip-address">–</span></div>
+          <div class="stat-row">
+            <span class="stat-label" id="i${id}-ip-primary-label">Public IP</span>
+            <span class="stat-value mono" id="i${id}-ip-address">–</span>
+          </div>
+          <div class="stat-row secondary-ip-row">
+            <span class="stat-label" id="i${id}-ip-secondary-label">Secondary IP</span>
+            <span class="stat-value mono" id="i${id}-ip-secondary">–</span>
+          </div>
           <div class="stat-row"><span class="stat-label">Country</span><span class="stat-value" id="i${id}-ip-country">–</span></div>
           <div class="stat-row"><span class="stat-label">City</span><span class="stat-value" id="i${id}-ip-city">–</span></div>
           <div class="stat-row"><span class="stat-label">Organisation</span><span class="stat-value" id="i${id}-ip-org">–</span></div>
@@ -187,21 +202,42 @@ function updatePanel(inst, health) {
   const banner = document.getElementById(`i${id}-banner`);
   if (banner) banner.className = `status-banner ${state}`;
 
-  const pubIpStr = ip?.public_ip ?? ip?.ip ?? '';
+  const primaryIp   = ip?.public_ip ?? ip?.ip ?? '';
+  const autoIpv6    = health.publicIpv6?.ok ? health.publicIpv6.data?.ipv6 : null;
+  const secondaryIp = autoIpv6 || '';
+  const displayMode = inst.ipDisplayMode || 'auto';
+
+  // Show both rows in 'dual' mode, or in 'auto' when a secondary IP exists.
+  // Any other mode ('single') shows the primary row only, falling back to the
+  // secondary IP when no primary is available.
+  const showSecondary = displayMode === 'dual' || (displayMode === 'auto' && !!secondaryIp);
+  const primaryDisplay = showSecondary ? primaryIp : (primaryIp || secondaryIp);
+  const secondaryEl  = document.getElementById(`i${id}-ip-secondary`);
+  const secondaryRow = secondaryEl ? secondaryEl.closest('.stat-row') : null;
+
+  setEl(`i${id}-ip-primary-label`, showSecondary ? ipTypeLabel(primaryIp) : 'Public IP');
+  setEl(`i${id}-ip-address`, primaryDisplay || '–');
+  if (secondaryRow) secondaryRow.style.display = showSecondary ? 'flex' : 'none';
+  if (showSecondary) {
+    setEl(`i${id}-ip-secondary-label`, secondaryIp ? ipTypeLabel(secondaryIp) : 'Secondary IP');
+    setEl(`i${id}-ip-secondary`, secondaryIp || '–');
+  }
+
+  const pubIpStr = primaryIp || '';
   let sub = '';
   if      (state === 'connected')    sub = pubIpStr ? `Public IP: ${pubIpStr}` : 'Tunnel is up';
   else if (state === 'paused')       sub = pubIpStr ? `Gluetun active – exit IP: ${pubIpStr}` : 'Gluetun active – VPN process stopped';
   else if (state === 'disconnected') sub = 'Tunnel is down – traffic may be unprotected';
   else                               sub = 'Could not reach Gluetun control API';
-  
-  const title = state === 'connected' ? 'VPN Connected' 
+  if (secondaryIp) sub += ` · ${secondaryIp}`;
+
+  const title = state === 'connected' ? 'VPN Connected'
     : state === 'paused' ? 'VPN Paused'
     : state === 'disconnected' ? 'VPN Disconnected'
     : 'Status Unknown';
   setEl(`i${id}-banner-title`, title);
   setEl(`i${id}-banner-sub`, sub);
 
-  setEl(`i${id}-ip-address`, ip?.public_ip ?? ip?.ip ?? ip?.IP ?? '–');
   setEl(`i${id}-ip-country`, ip?.country ?? '–');
   setEl(`i${id}-ip-city`, ip?.city ?? '–');
   setEl(`i${id}-ip-org`, ip?.org ?? ip?.organization ?? '–');
@@ -244,6 +280,10 @@ function updatePanelError(inst) {
   setEl(`i${id}-vpn-city`, '–');
   setEl(`i${id}-port-number`, 'N/A');
   setEl(`i${id}-dns-status`, 'Unavailable');
+  setEl(`i${id}-ip-secondary-label`, 'Secondary IP');
+  const secondaryEl = document.getElementById(`i${id}-ip-secondary`);
+  const secondaryRow = secondaryEl ? secondaryEl.closest('.stat-row') : null;
+  if (secondaryRow) secondaryRow.style.display = 'none';
   pushHistoryFor(id, 'unknown');
   renderHistoryFor(id);
 }
