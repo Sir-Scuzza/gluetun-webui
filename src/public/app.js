@@ -148,6 +148,20 @@ function buildDashboardGroup(inst) {
           </div>
         </div>
       </div>
+
+      <!-- Connected containers (hidden until Docker integration is enabled) -->
+      <div class="card card-wide hidden" id="i${id}-containers-card">
+        <div class="card-header">
+          <span class="card-icon">&#128230;</span>
+          <h3>Connected Containers</h3>
+          <span class="badge" id="i${id}-containers-summary">–</span>
+        </div>
+        <div class="card-body">
+          <div class="containers-meta muted" id="i${id}-containers-meta"></div>
+          <div class="containers-error hidden" id="i${id}-containers-error"></div>
+          <ul class="container-list" id="i${id}-containers-list"></ul>
+        </div>
+      </div>
     </div>
   `;
   group.querySelector(`#i${id}-btn-start`).addEventListener('click', () => vpnAction(id, 'start'));
@@ -224,6 +238,7 @@ function updatePanel(inst, health) {
 
   pushHistoryFor(id, state);
   renderHistoryFor(id);
+  vpnStateByInstance.set(id, state);
 }
 
 function updatePanelError(inst) {
@@ -246,12 +261,142 @@ function updatePanelError(inst) {
   setEl(`i${id}-dns-status`, 'Unavailable');
   pushHistoryFor(id, 'unknown');
   renderHistoryFor(id);
+  vpnStateByInstance.set(id, 'unknown');
+}
+
+// ---- Connected containers ----
+
+const vpnStateByInstance = new Map();
+
+function tunnelKind(container, vpnState) {
+  if (container.state !== 'running') return 'idle';
+  if (vpnState === 'connected') return 'tunneled';
+  return 'warn';
+}
+
+function tunnelLabel(kind) {
+  if (kind === 'tunneled') return 'Tunneled';
+  if (kind === 'warn') return 'VPN issue';
+  return 'Stopped';
+}
+
+function healthBadgeClass(health, state) {
+  if (state !== 'running') return '';
+  if (health === 'healthy') return 'ok';
+  if (health === 'unhealthy') return 'error';
+  if (health === 'starting') return 'warn';
+  return '';
+}
+
+function renderContainers(inst, data) {
+  const id = inst.id;
+  const card = document.getElementById(`i${id}-containers-card`);
+  if (!card) return;
+
+  if (!data || data.enabled !== true) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+
+  const summaryEl = document.getElementById(`i${id}-containers-summary`);
+  const metaEl = document.getElementById(`i${id}-containers-meta`);
+  const errorEl = document.getElementById(`i${id}-containers-error`);
+  const listEl = document.getElementById(`i${id}-containers-list`);
+  if (!summaryEl || !metaEl || !errorEl || !listEl) return;
+
+  const summary = data.summary || { total: 0, running: 0, stopped: 0 };
+  summaryEl.textContent = `${summary.running} running · ${summary.stopped} stopped`;
+  summaryEl.className = 'badge';
+  if (data.available && summary.running > 0 && vpnStateByInstance.get(id) === 'connected') {
+    summaryEl.classList.add('ok');
+  } else if (data.available && summary.running > 0) {
+    summaryEl.classList.add('warn');
+  }
+
+  metaEl.textContent = '';
+  if (data.gluetunContainer) {
+    const g = data.gluetunContainer;
+    const health = g.health && g.health !== 'none' ? ` · ${g.health}` : '';
+    metaEl.textContent = `Gluetun: ${g.name} (${g.state}${health})`;
+  } else if (data.available) {
+    metaEl.textContent = 'Gluetun container not found';
+  }
+
+  if (data.error) {
+    errorEl.textContent = data.error;
+    errorEl.classList.remove('hidden');
+  } else {
+    errorEl.textContent = '';
+    errorEl.classList.add('hidden');
+  }
+
+  listEl.replaceChildren();
+  const containers = Array.isArray(data.containers) ? data.containers : [];
+  if (data.available && containers.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'container-empty muted';
+    empty.textContent = 'No containers are using this Gluetun network.';
+    listEl.appendChild(empty);
+    return;
+  }
+
+  const vpnState = vpnStateByInstance.get(id) || 'unknown';
+  containers.forEach((container) => {
+    const kind = tunnelKind(container, vpnState);
+    const item = document.createElement('li');
+    item.className = `container-row ${kind}`;
+
+    const main = document.createElement('div');
+    main.className = 'container-main';
+
+    const name = document.createElement('span');
+    name.className = 'container-name';
+    name.textContent = container.name || container.id || 'unknown';
+
+    const image = document.createElement('span');
+    image.className = 'container-image muted';
+    image.textContent = container.image || '';
+
+    main.appendChild(name);
+    main.appendChild(image);
+
+    const badges = document.createElement('div');
+    badges.className = 'container-badges';
+
+    const stateBadge = document.createElement('span');
+    stateBadge.className = `badge ${healthBadgeClass(container.health, container.state)}`.trim();
+    const healthSuffix = container.health && container.health !== 'none' ? ` · ${container.health}` : '';
+    stateBadge.textContent = `${container.state || 'unknown'}${healthSuffix}`;
+
+    const tunnelBadge = document.createElement('span');
+    tunnelBadge.className = `badge tunnel-${kind}`;
+    tunnelBadge.textContent = tunnelLabel(kind);
+
+    badges.appendChild(stateBadge);
+    badges.appendChild(tunnelBadge);
+
+    const status = document.createElement('div');
+    status.className = 'container-status muted';
+    status.textContent = container.status || '';
+
+    item.appendChild(main);
+    item.appendChild(badges);
+    item.appendChild(status);
+    listEl.appendChild(item);
+  });
 }
 
 // ---- API ----
 
 async function fetchHealth(instanceId) {
   const res = await fetch(`/api/${instanceId}/health`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function fetchContainers(instanceId) {
+  const res = await fetch(`/api/${instanceId}/containers`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -266,11 +411,19 @@ async function pollAll() {
   refreshBtn.disabled = true;
 
   await Promise.allSettled(instances.map(async inst => {
-    try {
-      const health = await fetchHealth(inst.id);
-      updatePanel(inst, health);
-    } catch (_) {
+    const [healthResult, containersResult] = await Promise.allSettled([
+      fetchHealth(inst.id),
+      fetchContainers(inst.id),
+    ]);
+    if (healthResult.status === 'fulfilled') {
+      updatePanel(inst, healthResult.value);
+    } else {
       updatePanelError(inst);
+    }
+    if (containersResult.status === 'fulfilled') {
+      renderContainers(inst, containersResult.value);
+    } else {
+      renderContainers(inst, { enabled: true, available: false, error: 'Docker API unavailable', containers: [], summary: { running: 0, stopped: 0 } });
     }
   }));
 

@@ -83,6 +83,57 @@ networks:
 #networks:
 #  gluetun-stack:
 #    driver: bridge
+
+# ============================================================================
+# OPTION A3 (commented): Connected containers via read-only docker-socket-proxy
+# Lists containers that use Gluetun as their network (network_mode: container/service)
+# ============================================================================
+
+# services:
+#   docker-socket-proxy:
+#     image: tecnativa/docker-socket-proxy:latest
+#     container_name: docker-socket-proxy
+#     environment:
+#       - CONTAINERS=1
+#     volumes:
+#       - /var/run/docker.sock:/var/run/docker.sock:ro
+#     networks:
+#       - gluetun-stack
+#     restart: unless-stopped
+#     read_only: true
+#     tmpfs:
+#       - /run
+#     security_opt:
+#       - no-new-privileges:true
+#
+#   gluetun-webui:
+#     image: scuzza/gluetun-webui:latest
+#     container_name: gluetun-webui
+#     ports:
+#       - "127.0.0.1:3000:3000"
+#     environment:
+#       - GLUETUN_CONTROL_URL=http://gluetun:8000
+#       - GLUETUN_NAME=gluetun
+#       - DOCKER_HOST=http://docker-socket-proxy:2375
+#       # Optional when the UI display name differs from the Docker container name:
+#       #- GLUETUN_CONTAINER=gluetun
+#       # Set to 'false' to hide the Connected Containers section:
+#       #- DOCKER_ENABLED=false
+#     networks:
+#       - gluetun-stack
+#     restart: unless-stopped
+#     read_only: true
+#     tmpfs:
+#       - /tmp
+#     security_opt:
+#       - no-new-privileges:true
+#     cap_drop:
+#       - ALL
+#
+# networks:
+#   gluetun-stack:
+#     driver: bridge
+
 # ============================================================================
 # OPTION B: With Docker Secrets (Docker Swarm or Compose)
 # More secure for sensitive data like API keys and passwords

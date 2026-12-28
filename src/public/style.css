@@ -289,10 +289,75 @@ main {
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { display: inline-block; animation: spin 1s linear infinite; }
 
+/* ---- Connected containers ---- */
+.hidden { display: none !important; }
+
+.containers-meta { min-height: 1.1rem; }
+.containers-error {
+  color: var(--red);
+  font-size: 0.82rem;
+}
+
+.container-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.container-empty { padding: 0.2rem 0; }
+
+.container-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto;
+  gap: 0.35rem 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+}
+.container-row.tunneled { border-color: rgba(74,222,128,0.45); }
+.container-row.warn { border-color: rgba(250,204,21,0.5); }
+.container-row.idle { opacity: 0.62; }
+
+.container-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.container-name {
+  font-weight: 600;
+  word-break: break-all;
+}
+.container-image {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.container-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  align-items: flex-start;
+}
+.container-status {
+  grid-column: 1 / -1;
+  font-size: 0.78rem;
+}
+
+.badge.tunnel-tunneled { background: rgba(74,222,128,0.15); color: var(--green); border-color: var(--green); }
+.badge.tunnel-warn { background: rgba(250,204,21,0.15); color: var(--yellow); border-color: var(--yellow); }
+.badge.tunnel-idle { color: var(--muted); }
+
+.card-header h3 { font-size: 0.9rem; font-weight: 600; flex: 1; }
+
 /* ---- Responsive ---- */
 @media (max-width: 600px) {
   .header-inner { flex-direction: column; align-items: flex-start; }
   .dashboard-group { padding: 1rem 0.75rem; }
   .dashboard-grid { grid-template-columns: 1fr; }
   .banner-actions { flex-direction: column; }
+  .container-row { grid-template-columns: 1fr; }
+  .container-badges { justify-content: flex-start; }
 }
