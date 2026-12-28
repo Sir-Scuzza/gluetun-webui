@@ -112,6 +112,11 @@ main {
   grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
   gap: 1rem;
 }
+/* Only when the Connected Containers card is visible: allow a fifth
+   column on ultrawide so the card can sit directly beside DNS. */
+.dashboard-grid.has-containers {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
 
 /* ---- Status banner ---- */
 .status-banner {
@@ -289,10 +294,96 @@ main {
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { display: inline-block; animation: spin 1s linear infinite; }
 
+/* ---- Connected containers ---- */
+.hidden { display: none !important; }
+
+.containers-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: 18.6rem;
+}
+.containers-card .card-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0.4rem 0.55rem 0.45rem;
+  gap: 0.25rem;
+}
+.containers-card .card-header {
+  padding: 0.55rem 0.7rem;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+}
+.containers-card .card-header h3 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+.containers-card .badge {
+  font-size: 0.58rem;
+  padding: 0.06rem 0.32rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.containers-error {
+  color: var(--red);
+  font-size: 0.78rem;
+}
+
+.container-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.container-empty { padding: 0.15rem 0; font-size: 0.8rem; }
+
+.container-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  line-height: 1.15;
+  padding: 0.02rem 0.28rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface2);
+}
+.container-row.tunneled { border-color: rgba(74,222,128,0.45); }
+.container-row.warn { border-color: rgba(250,204,21,0.5); }
+.container-row.idle { opacity: 0.62; }
+
+.container-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 0.74rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge.tunnel-tunneled { background: rgba(74,222,128,0.15); color: var(--green); border-color: var(--green); }
+.badge.tunnel-warn { background: rgba(250,204,21,0.15); color: var(--yellow); border-color: var(--yellow); }
+.badge.tunnel-idle { color: var(--muted); }
+
+.card-header h3 { font-size: 0.9rem; font-weight: 600; flex: 1; }
+
 /* ---- Responsive ---- */
 @media (max-width: 600px) {
   .header-inner { flex-direction: column; align-items: flex-start; }
   .dashboard-group { padding: 1rem 0.75rem; }
-  .dashboard-grid { grid-template-columns: 1fr; }
+  .dashboard-grid,
+  .dashboard-grid.has-containers { grid-template-columns: 1fr; }
   .banner-actions { flex-direction: column; }
+  .containers-card { max-height: 18.6rem; }
 }

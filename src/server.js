@@ -2,6 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
 const fs = require('fs');
+const { getConnectedContainers } = require('./docker');
 
 const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === 'true');
@@ -38,9 +39,11 @@ function parseInstances() {
       console.error(`[startup] Invalid GLUETUN_${i}_URL: ${url}`);
       process.exit(1);
     }
+    const name = getConfigValue(`GLUETUN_${i}_NAME`, `gluetun_${i}_name`) || `Instance ${i}`;
     list.push({
       id: String(i),
-      name: getConfigValue(`GLUETUN_${i}_NAME`, `gluetun_${i}_name`) || `Instance ${i}`,
+      name,
+      container: getConfigValue(`GLUETUN_${i}_CONTAINER`, `gluetun_${i}_container`) || name,
       url: url.replace(/\/$/, ''),
       apiKey:   getConfigValue(`GLUETUN_${i}_API_KEY`, `gluetun_${i}_api_key`),
       user:     getConfigValue(`GLUETUN_${i}_USER`, `gluetun_${i}_user`),
@@ -57,9 +60,11 @@ function parseInstances() {
       console.error(`[startup] Invalid GLUETUN_CONTROL_URL: ${legacyUrl}`);
       process.exit(1);
     }
+    const legacyName = getConfigValue('GLUETUN_NAME', 'gluetun_name') || 'Gluetun';
     list.push({
       id: '1',
-      name: getConfigValue('GLUETUN_NAME', 'gluetun_name') || 'Gluetun',
+      name: legacyName,
+      container: getConfigValue('GLUETUN_CONTAINER', 'gluetun_container') || legacyName,
       url: legacyUrl.replace(/\/$/, ''),
       apiKey:   getConfigValue('GLUETUN_API_KEY', 'gluetun_api_key'),
       user:     getConfigValue('GLUETUN_USER', 'gluetun_user'),
@@ -169,6 +174,49 @@ async function fetchInstanceHealth(instance) {
 // --- Instance list endpoint ---
 app.get('/api/instances', (req, res) => {
   res.json(instances.map(({ id, name }) => ({ id, name })));
+});
+
+async function connectedContainersFor(instance) {
+  const payload = await getConnectedContainers(instance.container);
+  return { ok: true, ...payload };
+}
+
+// --- Per-instance connected Docker containers ---
+app.get('/api/:instanceId/containers', async (req, res) => {
+  const instance = resolveInstance(req.params.instanceId);
+  if (!instance) return res.status(400).json({ ok: false, error: 'Unknown instance ID' });
+  try {
+    res.json(await connectedContainersFor(instance));
+  } catch (err) {
+    console.error(`[docker][${instance.id}]`, err.message);
+    res.json({
+      ok: true,
+      enabled: true,
+      available: false,
+      gluetunContainer: null,
+      summary: { total: 0, running: 0, stopped: 0 },
+      containers: [],
+      error: 'Docker API unavailable',
+    });
+  }
+});
+
+// --- Legacy connected containers (instance 1) ---
+app.get('/api/containers', async (req, res) => {
+  try {
+    res.json(await connectedContainersFor(instances[0]));
+  } catch (err) {
+    console.error('[docker]', err.message);
+    res.json({
+      ok: true,
+      enabled: true,
+      available: false,
+      gluetunContainer: null,
+      summary: { total: 0, running: 0, stopped: 0 },
+      containers: [],
+      error: 'Docker API unavailable',
+    });
+  }
 });
 
 // --- Per-instance health endpoint ---
@@ -320,7 +368,15 @@ app.use((err, req, res, next) => {
   res.status(500).json({ ok: false, error: 'Internal server error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Gluetun Web UI running on port ${PORT}`);
-  instances.forEach(inst => console.log(`  [${inst.id}] ${inst.name} → ${inst.url}`));
-});
+function start() {
+  return app.listen(PORT, () => {
+    console.log(`Gluetun Web UI running on port ${PORT}`);
+    instances.forEach(inst => console.log(`  [${inst.id}] ${inst.name} → ${inst.url}`));
+  });
+}
+
+if (require.main === module) {
+  start();
+}
+
+module.exports = { app, start, instances };

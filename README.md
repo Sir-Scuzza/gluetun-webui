@@ -48,6 +48,7 @@ A lightweight web UI for monitoring and controlling [Gluetun](https://github.com
 - VPN provider, protocol (WireGuard / OpenVPN), server details
 - Port forwarding and DNS status
 - Start / Stop VPN controls
+- Connected Docker containers using each Gluetun instance as their network (`network_mode: container:…` / `service:…`)
 - Auto-refresh with configurable interval (5s – 60s)
 - Last 30 poll ticks colour-coded in history bar
 - Responsive design (mobile, tablet, desktop)
@@ -264,6 +265,45 @@ Each instance can have different authentication:
 | `GLUETUN_PASSWORD` | _(empty)_ | **Legacy** – Password for HTTP Basic auth |
 | `PORT` | `3000` | Port the web UI listens on |
 | `TRUST_PROXY` | `false` | Set to `true` if running behind a reverse proxy (nginx, Traefik, etc.) |
+| `DOCKER_HOST` | _(empty)_ | Docker API endpoint: `http://host:port`, `https://host:port`, `tcp://host:port`, `unix:///var/run/docker.sock`, or a socket path. If unset, the UI uses `/var/run/docker.sock` only when that socket is readable |
+| `DOCKER_ENABLED` | _(unset)_ | Set to `false` to disable Docker container discovery even if a socket or `DOCKER_HOST` is present |
+| `GLUETUN_{N}_CONTAINER` | `GLUETUN_{N}_NAME` | Docker container name of Gluetun instance N. Used to find containers whose `NetworkMode` is `container:<name>` or `container:<id>` |
+
+---
+
+## Connected Containers
+
+When Docker API access is configured, each dashboard lists containers that share the Gluetun network stack. Running containers are shown first. A container is marked as tunneled when it is running and the VPN is connected.
+
+Do **not** mount the Docker socket into gluetun-webui if you want to keep `read_only`, `cap_drop: ALL`, and a non-root user. Prefer a read-only socket proxy such as [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) with `CONTAINERS=1`:
+
+```yaml
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    container_name: docker-socket-proxy
+    environment:
+      - CONTAINERS=1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - gluetun-stack
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /run
+    security_opt:
+      - no-new-privileges:true
+
+  gluetun-webui:
+    environment:
+      - GLUETUN_CONTROL_URL=http://gluetun:8000
+      - GLUETUN_NAME=gluetun
+      - DOCKER_HOST=http://docker-socket-proxy:2375
+      # Optional if the display name differs from the container name:
+      #- GLUETUN_CONTAINER=gluetun
+```
+
+If `DOCKER_HOST` is unset and the default socket is not readable, the Connected Containers section stays hidden.
 
 ---
 
@@ -273,6 +313,7 @@ Each instance can have different authentication:
 - Container runs as non-root with read-only filesystem and dropped capabilities
 - Rate limiting applied to all API routes
 - Upstream error details are logged server-side only — generic messages returned to the browser
+- Docker discovery is read-only (`GET /containers/json`) and never talks to the Docker API unless `DOCKER_HOST` is set or the default socket is readable
 
 ### Reverse-proxy configuration
 
