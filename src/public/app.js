@@ -132,6 +132,19 @@ function buildDashboardGroup(inst) {
         </div>
       </div>
 
+      <!-- Connected containers (hidden until Docker integration is enabled) -->
+      <div class="card containers-card hidden" id="i${id}-containers-card">
+        <div class="card-header">
+          <span class="card-icon">&#128230;</span>
+          <h3>Connected Containers</h3>
+          <span class="badge" id="i${id}-containers-summary">–</span>
+        </div>
+        <div class="card-body">
+          <div class="containers-error hidden" id="i${id}-containers-error"></div>
+          <ul class="container-list" id="i${id}-containers-list"></ul>
+        </div>
+      </div>
+
       <!-- History card -->
       <div class="card card-wide">
         <div class="card-header">
@@ -149,19 +162,6 @@ function buildDashboardGroup(inst) {
         </div>
       </div>
 
-      <!-- Connected containers (hidden until Docker integration is enabled) -->
-      <div class="card card-wide hidden" id="i${id}-containers-card">
-        <div class="card-header">
-          <span class="card-icon">&#128230;</span>
-          <h3>Connected Containers</h3>
-          <span class="badge" id="i${id}-containers-summary">–</span>
-        </div>
-        <div class="card-body">
-          <div class="containers-meta muted" id="i${id}-containers-meta"></div>
-          <div class="containers-error hidden" id="i${id}-containers-error"></div>
-          <ul class="container-list" id="i${id}-containers-list"></ul>
-        </div>
-      </div>
     </div>
   `;
   group.querySelector(`#i${id}-btn-start`).addEventListener('click', () => vpnAction(id, 'start'));
@@ -293,20 +293,23 @@ function renderContainers(inst, data) {
   const card = document.getElementById(`i${id}-containers-card`);
   if (!card) return;
 
+  const grid = card.closest('.dashboard-grid');
   if (!data || data.enabled !== true) {
     card.classList.add('hidden');
+    if (grid) grid.classList.remove('has-containers');
     return;
   }
   card.classList.remove('hidden');
+  if (grid) grid.classList.add('has-containers');
 
   const summaryEl = document.getElementById(`i${id}-containers-summary`);
-  const metaEl = document.getElementById(`i${id}-containers-meta`);
   const errorEl = document.getElementById(`i${id}-containers-error`);
   const listEl = document.getElementById(`i${id}-containers-list`);
-  if (!summaryEl || !metaEl || !errorEl || !listEl) return;
+  if (!summaryEl || !errorEl || !listEl) return;
 
   const summary = data.summary || { total: 0, running: 0, stopped: 0 };
-  summaryEl.textContent = `${summary.running} running · ${summary.stopped} stopped`;
+  summaryEl.textContent = `${summary.running} up · ${summary.stopped} down`;
+  summaryEl.title = `${summary.running} running · ${summary.stopped} stopped`;
   summaryEl.className = 'badge';
   if (data.available && summary.running > 0 && vpnStateByInstance.get(id) === 'connected') {
     summaryEl.classList.add('ok');
@@ -314,13 +317,14 @@ function renderContainers(inst, data) {
     summaryEl.classList.add('warn');
   }
 
-  metaEl.textContent = '';
   if (data.gluetunContainer) {
     const g = data.gluetunContainer;
     const health = g.health && g.health !== 'none' ? ` · ${g.health}` : '';
-    metaEl.textContent = `Gluetun: ${g.name} (${g.state}${health})`;
+    card.title = `Gluetun: ${g.name} (${g.state}${health})`;
   } else if (data.available) {
-    metaEl.textContent = 'Gluetun container not found';
+    card.title = 'Gluetun container not found';
+  } else {
+    card.title = '';
   }
 
   if (data.error) {
@@ -346,23 +350,12 @@ function renderContainers(inst, data) {
     const kind = tunnelKind(container, vpnState);
     const item = document.createElement('li');
     item.className = `container-row ${kind}`;
-
-    const main = document.createElement('div');
-    main.className = 'container-main';
+    const detail = [container.image, container.status].filter(Boolean).join(' · ');
+    if (detail) item.title = detail;
 
     const name = document.createElement('span');
     name.className = 'container-name';
     name.textContent = container.name || container.id || 'unknown';
-
-    const image = document.createElement('span');
-    image.className = 'container-image muted';
-    image.textContent = container.image || '';
-
-    main.appendChild(name);
-    main.appendChild(image);
-
-    const badges = document.createElement('div');
-    badges.className = 'container-badges';
 
     const stateBadge = document.createElement('span');
     stateBadge.className = `badge ${healthBadgeClass(container.health, container.state)}`.trim();
@@ -373,16 +366,9 @@ function renderContainers(inst, data) {
     tunnelBadge.className = `badge tunnel-${kind}`;
     tunnelBadge.textContent = tunnelLabel(kind);
 
-    badges.appendChild(stateBadge);
-    badges.appendChild(tunnelBadge);
-
-    const status = document.createElement('div');
-    status.className = 'container-status muted';
-    status.textContent = container.status || '';
-
-    item.appendChild(main);
-    item.appendChild(badges);
-    item.appendChild(status);
+    item.appendChild(name);
+    item.appendChild(stateBadge);
+    item.appendChild(tunnelBadge);
     listEl.appendChild(item);
   });
 }
